@@ -44,6 +44,8 @@ def frames(times, src, dst, ftype, subtype, rssi_mu, rssi_sd, label, rng):
 
 
 def simulate_run(rng, run_id, duration, with_attack):
+    if duration <= 0:
+        raise ValueError("duration must be a positive value")
     if with_attack and duration < 38:
         raise ValueError("Duration must be at least 38 seconds to generate deauthentication flood(s)")
     parts = []
@@ -52,7 +54,8 @@ def simulate_run(rng, run_id, duration, with_attack):
 
     # Beacons: ~10 per second from every AP
     for ap in aps:
-        t = np.arange(0, duration, 0.1) + rng.normal(0, 0.003, int(duration / 0.1))
+        t = np.arange(0, duration, 0.1)
+        t = t + rng.normal(0, 0.003, len(t))
         parts.append(frames(np.sort(t), ap, BCAST, 0, 8, ap_rssi[ap], 1.5, 0, rng))
 
     # Clients with very different traffic levels
@@ -66,19 +69,19 @@ def simulate_run(rng, run_id, duration, with_attack):
         parts.append(frames(poisson_times(rng, rate * .8, 0, duration), ap, c, 2, 0, ap_rssi[ap], 1.5, 0, rng))
         parts.append(frames(poisson_times(rng, .2, 0, duration), c, BCAST, 0, 4, c_rssi, 3, 0, rng))
         # legitimate disconnects: an AP sends 1-4 deauth/disassoc frames to one client
-        if rng.random() < .35:
+        if rng.random() < .35 and duration >= 10:
             t0 = rng.uniform(5, duration - 5)
             n = rng.integers(1, 5)
             parts.append(frames(np.sort(rng.uniform(t0, t0 + .5, n)), ap, c, 0,
                                 ([12, 10], [.7, .3]), ap_rssi[ap], 1.5, 0, rng))
 
     # Hard negative: probe-request scanner (noisy but not an attack)
-    if rng.random() < .35:
+    if rng.random() < .35 and duration >= 30:
         t0 = rng.uniform(0, duration - 30)
         parts.append(frames(poisson_times(rng, rng.uniform(30, 100), t0, t0 + rng.uniform(10, 30)),
                             rand_mac(rng), BCAST, 0, 4, -70, 3, 0, rng))
     # Hard negative: AP restart sends a couple of broadcast deauths
-    if rng.random() < .25:
+    if rng.random() < .25 and duration >= 10:
         ap = aps[0]
         t0 = rng.uniform(5, duration - 5)
         parts.append(frames(np.sort(rng.uniform(t0, t0 + .3, rng.integers(1, 4))), ap, BCAST, 0, 12,
