@@ -63,8 +63,14 @@ def test_wips_protected_mac_not_blocked(tmp_path):
 
 
 def test_wips_already_blocklisted(tmp_path):
-    resp, _, _ = _responder(tmp_path, wips=True, cooldown=0)
+    resp, alert_log, blocklist = _responder(tmp_path, wips=True, cooldown=0)
     resp.handle(_row("aa", 5), 0.9)
     resp.handle(_row("aa", 6), 0.9)
     assert resp.n_alerts == 2
     assert "aa" in resp.blocked
+    with open(blocklist) as f:
+        assert f.read().split() == ["aa"]
+    with open(alert_log) as f:
+        lines = f.readlines()
+    assert len(lines) == 2
+    assert '"already blocklisted"' in lines[1]
